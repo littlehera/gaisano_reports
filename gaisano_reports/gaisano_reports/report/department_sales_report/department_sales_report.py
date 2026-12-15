@@ -1,7 +1,7 @@
 # Copyright (c) 2025, Gaisano IT and contributors
 # For license information, please see license.txt
 
-import frappe, datetime
+import frappe, datetime, json
 from gaisano_reports.dbutils import get_clickhouse_client
 import pandas as pd
 
@@ -21,14 +21,16 @@ def execute(filters=None):
 	department = filters.get("department")
 	section = filters.get("section")
 	category = filters.get("category")
+	supplier = filters.get("supplier")
 
 	if branch is None or branch == []:
 		frappe.throw("Please select Branch/es!")
 
 	branches = get_branch_list(bu, branch)
 	division_list = get_division_list(bu, division)
+	supplier_list = get_supplier_list(supplier)
 
-	data = get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list, division, department, section, category)
+	data = get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list, division, department, section, category, supplier_list)
 
 	# df = pd.DataFrame(data)
 	# data.extend(df.groupby(["division", "department", "section"])[["ly_amount_concession","ty_amount_concession", "ly_amount_outright", "ty_amount_outright", "ly_amount_total", "ty_amount_total"]].sum().reset_index().to_dict("records"))
@@ -43,6 +45,7 @@ def execute(filters=None):
 		{"fieldname": "department", "label": "Department", "fieldtype": "Data", "options": "Item Department", "width": 150},
 		{"fieldname": "section", "label": "Section", "fieldtype": "Data", "options": "Item Section", "width": 150},
 		{"fieldname": "category", "label": "Category", "fieldtype": "Data", "options": "Item Category", "width": 150},
+		{"fieldname": "supplier", "label": "Supplier", "fieldtype": "Data", "width": 180},
 		{"fieldname": "ly_amount_concession", "label": "LY Concession", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "ty_amount_concession", "label": "TY Concession", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "growth_concession", "label": "Growth Concession", "fieldtype": "Float", "precision": 2, "width": 120},
@@ -58,7 +61,7 @@ def execute(filters=None):
 	return columns, data
 
 
-def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list=None, division=None, department=None, section=None, category=None):
+def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list=None, division=None, department=None, section=None, category=None, supplier_list=None):
 	data = []
 	conditions = []
 	ly_conditions = []
@@ -71,10 +74,16 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 
 	client = get_clickhouse_client()
 
+	supplier_names = get_supplier_names()
+
+	prod_id_expr = "concat(prod.division_id, '-', prod.department_id, '-', prod.section_id, '-', prod.category_id, '-', coalesce(toString(prod.%s), ''))"%("supplier_id")
+	main_id_expr = "concat(division_id, '-', department_id, '-', section_id, '-', category_id, '-', coalesce(toString(%s), ''))"%("supplier_id")
+
 	group_by_list.append("prod.division_id")
 	group_by_list.append("prod.department_id")
 	group_by_list.append("prod.section_id")
 	group_by_list.append("prod.category_id")
+	group_by_list.append("prod.%s"%("supplier_id"))
 	group_by_list.append("id")
 
 	conditions.append("pos.trans_date >= makeDate(%d, %d, %d) and trans_date < makeDate(%d, %d, %d)"%(from_date.year, from_date.month, from_date.day, to_date.year, to_date.month, to_date.day))
@@ -109,6 +118,11 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 		ly_conditions.append("prod.division_id in %s"%division_list)
 		main_where_conditions.append("division_id in %s "%division_list)
 
+	if supplier_list != "" and supplier_list is not None:
+		conditions.append("prod.%s in %s"%("supplier_id", supplier_list))
+		ly_conditions.append("prod.%s in %s"%("supplier_id", supplier_list))
+		main_where_conditions.append("%s in %s"%("supplier_id", supplier_list))
+
 	group_by_clause = ",".join(group_by_list)
 	if group_by_clause != "":
 		group_by_clause = " group by " + group_by_clause + " order by " + group_by_clause
@@ -126,44 +140,52 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 		ly_where_clause = "WHERE " + ly_where_clause
 	
 	
-	ty_con_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id,
-				concat(prod.division_id, '-', prod.department_id, '-', prod.section_id, '-', prod.category_id) as id, sum(pos.amount) as amount from greports.product prod 
-				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = True %s) AS A on A.id = E.id"""%(where_clause, group_by_clause)
+	ty_con_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
+				%s as id, sum(pos.amount) as amount from greports.product prod 
+				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = True %s) AS A on A.id = E.id"""%("supplier_id", prod_id_expr, where_clause, group_by_clause)
 	
-	ty_or_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id,
-				concat(prod.division_id, '-', prod.department_id, '-', prod.section_id, '-', prod.category_id) as id,sum(pos.amount) as amount from greports.product prod 
-				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = False %s) AS B on B.id = E.id"""%(where_clause, group_by_clause)
+	ty_or_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
+				%s as id, sum(pos.amount) as amount from greports.product prod 
+				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = False %s) AS B on B.id = E.id"""%("supplier_id", prod_id_expr, where_clause, group_by_clause)
 
-	ly_con_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id,
-	 			concat(prod.division_id, '-', prod.department_id, '-', prod.section_id, '-', prod.category_id) as id, sum(pos.amount) as amount from greports.product prod 
-				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = True %s) AS C on C.id = E.id"""%(ly_where_clause, group_by_clause)
+	ly_con_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
+	 			%s as id, sum(pos.amount) as amount from greports.product prod 
+				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = True %s) AS C on C.id = E.id"""%("supplier_id", prod_id_expr, ly_where_clause, group_by_clause)
 	
-	ly_or_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id,
-	 			concat(prod.division_id, '-', prod.department_id, '-', prod.section_id, '-', prod.category_id) as id, sum(pos.amount) as amount from greports.product prod 
-				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = False %s) AS D on D.id = E.id"""%(ly_where_clause, group_by_clause)
+	ly_or_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
+	 			%s as id, sum(pos.amount) as amount from greports.product prod 
+				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = False %s) AS D on D.id = E.id"""%("supplier_id", prod_id_expr, ly_where_clause, group_by_clause)
 
-	main_query = """select E.division_id, E.department_id, E.section_id, E.category_id,	E.id , A.amount as ty_con, B.amount as ty_or, 
-				C.amount as ly_con, D.amount as ly_or from (select distinct division_id, department_id, section_id, category_id, 
-				concat(division_id, '-', department_id, '-', section_id, '-', category_id) as id from greports.product %s) E %s %s %s %s"""%(main_where_clause,ty_con_query, ty_or_query, ly_con_query, ly_or_query)
+	main_query = """select E.division_id, E.department_id, E.section_id, E.category_id, E.supplier_id, E.id , A.amount as ty_con, B.amount as ty_or, 
+				C.amount as ly_con, D.amount as ly_or from (select distinct division_id, department_id, section_id, category_id, %s as supplier_id, 
+				%s as id from greports.product %s) E %s %s %s %s"""%("supplier_id", main_id_expr, main_where_clause, ty_con_query, ty_or_query, ly_con_query, ly_or_query)
 
 	rows = client.query(main_query).result_rows
 
 	for row in rows:
-		ty_con = row[5] if row[5] is not None else 0
-		ty_or = row[6] if row[6] is not None else 0
-		ly_con = row[7] if row[7] is not None else 0
-		ly_or = row[8] if row[8] is not None else 0
+		supplier_id = row[4]
+		ty_con = row[6] if row[6] is not None else 0
+		ty_or = row[7] if row[7] is not None else 0
+		ly_con = row[8] if row[8] is not None else 0
+		ly_or = row[9] if row[9] is not None else 0
+
+		if supplier_id is None or str(supplier_id) == "":
+			supplier_name = ""
+		else:
+			supplier_name = supplier_names.get(str(supplier_id), str(supplier_id))
 
 		data.append({
-			"id":row[4],
+			"id":row[5],
 			"division": get_category_name("division", row[0]),
 			"department": get_category_name("department", row[1]),
 			"section": get_category_name("section", row[2]),
 			"category": get_category_name("category", row[3]),
+			"supplier": supplier_name,
 			"division_no": row[0],
 			"department_no": row[1],
 			"section_no": row[2],
 			"category_no": row[3],
+			"supplier_no": supplier_id,
 			"ty_amount_concession": ty_con,
 			"ty_amount_outright": ty_or,
 			"ly_amount_concession": ly_con,
@@ -175,7 +197,7 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 			"growth_total": ((ty_con + ty_or - ly_con - ly_or)/ (ly_con + ly_or)*100) if (ly_con + ly_or) != 0 else 0
 		})
 	
-	data.sort(key=lambda x: (x["division"] or "", x["department"] or "", x["section"] or "", x["category"] or ""))
+	data.sort(key=lambda x: (x["division"] or "", x["department"] or "", x["section"] or "", x["category"] or "", x["supplier"] or ""))
 
 	return data
 
@@ -215,6 +237,31 @@ def get_division_list(bu,division):
 				division_list += ","+(str(division))
 		division_list += ")"
 	return division_list
+
+def get_supplier_list(suppliers):
+	if suppliers is None or suppliers == "" or suppliers == []:
+		return None
+
+	if isinstance(suppliers, str):
+		try:
+			suppliers = json.loads(suppliers)
+		except ValueError:
+			suppliers = [suppliers]
+	if not isinstance(suppliers, (list, tuple)):
+		suppliers = [suppliers]
+
+	escaped = []
+	for s in suppliers:
+		s = str(s).replace("\\", "\\\\").replace("'", "\\'")
+		escaped.append("'%s'"%(s))
+
+	if not escaped:
+		return None
+	return "(" + ",".join(escaped) + ")"
+
+def get_supplier_names():
+	suppliers = frappe.get_all("Supplier", fields=["name", "supplier_name"])
+	return {str(s.name): (s.supplier_name or s.name) for s in suppliers}
 
 def get_category_name(cat_type, id):
 	if cat_type == "division":
