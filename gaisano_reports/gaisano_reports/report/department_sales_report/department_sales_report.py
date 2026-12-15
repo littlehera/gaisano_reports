@@ -16,6 +16,7 @@ def execute(filters=None):
 	ly_from_date = datetime.datetime(from_date.year -1, from_date.month, from_date.day)
 	ly_to_date = datetime.datetime(to_date.year -1, to_date.month, to_date.day)
 
+	report_type = filters.get('report_type')
 	branch = filters.get("branch")
 	division = filters.get("division")
 	department = filters.get("department")
@@ -30,7 +31,7 @@ def execute(filters=None):
 	division_list = get_division_list(bu, division)
 	supplier_list = get_supplier_list(supplier)
 
-	data = get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list, division, department, section, category, supplier_list)
+	data = get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list, division, department, section, category, supplier_list, report_type)
 
 	# df = pd.DataFrame(data)
 	# data.extend(df.groupby(["division", "department", "section"])[["ly_amount_concession","ty_amount_concession", "ly_amount_outright", "ty_amount_outright", "ly_amount_total", "ty_amount_total"]].sum().reset_index().to_dict("records"))
@@ -39,13 +40,23 @@ def execute(filters=None):
 
 	# data = data_sort(data)
 
+	columns = []
 
-	columns = [
+	columns.extend([
 		{"fieldname": "division", "label": "Division", "fieldtype": "Link", "options": "Item Division", "width": 150},
 		{"fieldname": "department", "label": "Department", "fieldtype": "Data", "options": "Item Department", "width": 150},
 		{"fieldname": "section", "label": "Section", "fieldtype": "Data", "options": "Item Section", "width": 150},
 		{"fieldname": "category", "label": "Category", "fieldtype": "Data", "options": "Item Category", "width": 150},
 		{"fieldname": "supplier", "label": "Supplier", "fieldtype": "Data", "width": 180},
+	])
+
+	if report_type == "Item":
+		columns.extend([
+			{"fieldname": "barcode", "label": "Barcode", "fieldtype": "Data", "width": 140},
+			{"fieldname": "item_description", "label": "Item Description", "fieldtype": "Data", "width": 250},
+		])
+
+	columns.extend([
 		{"fieldname": "ly_amount_concession", "label": "LY Concession", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "ty_amount_concession", "label": "TY Concession", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "growth_concession", "label": "Growth Concession", "fieldtype": "Float", "precision": 2, "width": 120},
@@ -56,12 +67,13 @@ def execute(filters=None):
 		{"fieldname": "ty_amount_total", "label": "TY Total", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "growth_total", "label": "Growth Total", "fieldtype": "Float", "precision": 2, "width": 120}
 		
-	]
+	])
 
 	return columns, data
 
 
-def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list=None, division=None, department=None, section=None, category=None, supplier_list=None):
+def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, division_list=None, division=None, department=None, section=None, category=None, supplier_list=None, report_type="Category"):
+	item_level = report_type == "Item"
 	data = []
 	conditions = []
 	ly_conditions = []
@@ -79,11 +91,21 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 	prod_id_expr = "concat(prod.division_id, '-', prod.department_id, '-', prod.section_id, '-', prod.category_id, '-', coalesce(toString(prod.%s), ''))"%("supplier_id")
 	main_id_expr = "concat(division_id, '-', department_id, '-', section_id, '-', category_id, '-', coalesce(toString(%s), ''))"%("supplier_id")
 
+	main_item_select = ""
+	outer_item_select = ""
+	if item_level:
+		prod_id_expr = prod_id_expr[:-1] + ", '-', toString(prod.barcode))"
+		main_id_expr = main_id_expr[:-1] + ", '-', toString(barcode))"
+		main_item_select = ", barcode, %s as item_description"%("item_name")
+		outer_item_select = ", E.barcode, E.item_description"
+
 	group_by_list.append("prod.division_id")
 	group_by_list.append("prod.department_id")
 	group_by_list.append("prod.section_id")
 	group_by_list.append("prod.category_id")
 	group_by_list.append("prod.%s"%("supplier_id"))
+	if item_level:
+		group_by_list.append("prod.barcode")
 	group_by_list.append("id")
 
 	conditions.append("pos.trans_date >= makeDate(%d, %d, %d) and trans_date < makeDate(%d, %d, %d)"%(from_date.year, from_date.month, from_date.day, to_date.year, to_date.month, to_date.day))
@@ -156,11 +178,18 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 	 			%s as id, sum(pos.amount) as amount from greports.product prod 
 				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = False %s) AS D on D.id = E.id"""%("supplier_id", prod_id_expr, ly_where_clause, group_by_clause)
 
-	main_query = """select E.division_id, E.department_id, E.section_id, E.category_id, E.supplier_id, E.id , A.amount as ty_con, B.amount as ty_or, 
-				C.amount as ly_con, D.amount as ly_or from (select distinct division_id, department_id, section_id, category_id, %s as supplier_id, 
-				%s as id from greports.product %s) E %s %s %s %s"""%("supplier_id", main_id_expr, main_where_clause, ty_con_query, ty_or_query, ly_con_query, ly_or_query)
+	main_query = """select E.division_id, E.department_id, E.section_id, E.category_id, E.supplier_id, E.id , A.amount as ty_con, B.amount as ty_or,
+				C.amount as ly_con, D.amount as ly_or %s from (select distinct division_id, department_id, section_id, category_id, %s as supplier_id,
+				%s as id %s from greports.product %s) E %s %s %s %s"""%(outer_item_select, "supplier_id", main_id_expr, main_item_select, main_where_clause, ty_con_query, ty_or_query, ly_con_query, ly_or_query)
 
 	rows = client.query(main_query).result_rows
+
+	name_cache = {}
+	def cached_name(cat_type, id):
+		key = (cat_type, id)
+		if key not in name_cache:
+			name_cache[key] = get_category_name(cat_type, id)
+		return name_cache[key]
 
 	for row in rows:
 		supplier_id = row[4]
@@ -176,11 +205,13 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 
 		data.append({
 			"id":row[5],
-			"division": get_category_name("division", row[0]),
-			"department": get_category_name("department", row[1]),
-			"section": get_category_name("section", row[2]),
-			"category": get_category_name("category", row[3]),
+			"division": cached_name("division", row[0]),
+			"department": cached_name("department", row[1]),
+			"section": cached_name("section", row[2]),
+			"category": cached_name("category", row[3]),
 			"supplier": supplier_name,
+			"barcode": row[10] if item_level else None,
+			"item_description": row[11] if item_level else None,
 			"division_no": row[0],
 			"department_no": row[1],
 			"section_no": row[2],
@@ -197,7 +228,7 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branches, divis
 			"growth_total": ((ty_con + ty_or - ly_con - ly_or)/ (ly_con + ly_or)*100) if (ly_con + ly_or) != 0 else 0
 		})
 	
-	data.sort(key=lambda x: (x["division"] or "", x["department"] or "", x["section"] or "", x["category"] or "", x["supplier"] or ""))
+	data.sort(key=lambda x: (x["division"] or "", x["department"] or "", x["section"] or "", x["category"] or "", x["supplier"] or "", x["item_description"] or "", str(x["barcode"] or "")))
 
 	return data
 

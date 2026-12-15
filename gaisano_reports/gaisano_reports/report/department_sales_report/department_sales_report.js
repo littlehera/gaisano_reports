@@ -4,6 +4,14 @@
 frappe.query_reports["Department Sales Report"] = {
 	"filters": [
 		{
+		"fieldname": "report_type",
+		"fieldtype": "Select",
+		"label": "Report Type",
+		"options": ["Category", "Item"],
+		"default": "Category",
+		"reqd": 1
+		},
+		{
 		"fieldname": "business_unit",
 		"fieldtype": "Link",
 		"label": "Business Unit",
