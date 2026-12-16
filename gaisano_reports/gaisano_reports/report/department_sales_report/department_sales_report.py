@@ -62,14 +62,19 @@ def execute(filters=None):
 	columns.extend([
 		{"fieldname": "ly_amount_concession", "label": "LY Concession", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "ty_amount_concession", "label": "TY Concession", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "growth_concession", "label": "Growth Concession", "fieldtype": "Float", "precision": 2, "width": 120},
+		{"fieldname": "growth_concession", "label": "Growth Concession", "fieldtype": "Percent", "precision": 2, "width": 120},
 		{"fieldname": "ly_amount_outright", "label": "LY Outright", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "ty_amount_outright", "label": "TY Outright", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "growth_outright", "label": "Growth Outright", "fieldtype": "Float", "precision": 2, "width": 120},
+		{"fieldname": "growth_outright", "label": "Growth Outright", "fieldtype": "Percent", "precision": 2, "width": 120},
 		{"fieldname": "ly_amount_total", "label": "LY Total", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "ty_amount_total", "label": "TY Total", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "growth_total", "label": "Growth Total", "fieldtype": "Float", "precision": 2, "width": 120}
-		
+		{"fieldname": "growth_total", "label": "Growth Total", "fieldtype": "Percent", "precision": 2, "width": 120},
+		{"fieldname": "ly_sales_at_cost_concession", "label": "LY Concession Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ty_sales_at_cost_concession", "label": "TY Concession Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_sales_at_cost_outright", "label": "LY Outright Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ty_sales_at_cost_outright", "label": "TY Outright Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_sales_at_cost_total", "label": "LY Total Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ty_sales_at_cost_total", "label": "TY Total Sales at Cost", "fieldtype": "Currency", "width": 120}
 	])
 
 	return columns, data
@@ -173,23 +178,25 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branch_map, div
 	
 	
 	ty_con_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
-				%s as id, sum(pos.amount) as amount from greports.product prod 
+				%s as id, sum(pos.amount) as amount, sum(pos.qty * pos.cost) as cost from greports.product prod 
 				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = True %s) AS A on A.id = E.id"""%("supplier_id", prod_id_expr, where_clause, group_by_clause)
 	
 	ty_or_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
-				%s as id, sum(pos.amount) as amount from greports.product prod 
+				%s as id, sum(pos.amount) as amount, sum(pos.qty * pos.cost) as cost from greports.product prod 
 				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = False %s) AS B on B.id = E.id"""%("supplier_id", prod_id_expr, where_clause, group_by_clause)
 
 	ly_con_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
-	 			%s as id, sum(pos.amount) as amount from greports.product prod 
+	 			%s as id, sum(pos.amount) as amount, sum(pos.qty * pos.cost) as cost from greports.product prod 
 				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = True %s) AS C on C.id = E.id"""%("supplier_id", prod_id_expr, ly_where_clause, group_by_clause)
 	
 	ly_or_query = """LEFT OUTER JOIN (select prod.division_id, prod.department_id, prod.section_id, prod.category_id, prod.%s as supplier_id,
-	 			%s as id, sum(pos.amount) as amount from greports.product prod 
+	 			%s as id, sum(pos.amount) as amount, sum(pos.qty * pos.cost) as cost from greports.product prod 
 				join greports.pos_data pos on pos.barcode = prod.barcode %s and prod.is_concession = False %s) AS D on D.id = E.id"""%("supplier_id", prod_id_expr, ly_where_clause, group_by_clause)
 
 	main_query = """select E.division_id, E.department_id, E.section_id, E.category_id, E.supplier_id, E.id , A.amount as ty_con, B.amount as ty_or,
-				C.amount as ly_con, D.amount as ly_or, E.branch_code %s from (select distinct division_id, department_id, section_id, category_id, %s as supplier_id,
+				C.amount as ly_con, D.amount as ly_or,
+				A.cost as ty_con_cost, B.cost as ty_or_cost, C.cost as ly_con_cost, D.cost as ly_or_cost,
+				E.branch_code %s from (select distinct division_id, department_id, section_id, category_id, %s as supplier_id,
 				arrayJoin(%s) as branch_code, %s as id %s from greports.product %s) E %s %s %s %s"""%(outer_item_select, "supplier_id", branch_array, main_id_expr, main_item_select, main_where_clause, ty_con_query, ty_or_query, ly_con_query, ly_or_query)
 
 	rows = client.query(main_query).result_rows
@@ -207,7 +214,11 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branch_map, div
 		ty_or = row[7] if row[7] is not None else 0
 		ly_con = row[8] if row[8] is not None else 0
 		ly_or = row[9] if row[9] is not None else 0
-		branch_code = row[10]
+		ty_con_cost = row[10] if row[10] is not None else 0
+		ty_or_cost = row[11] if row[11] is not None else 0
+		ly_con_cost = row[12] if row[12] is not None else 0
+		ly_or_cost = row[13] if row[13] is not None else 0
+		branch_code = row[14]
 
 		if supplier_id is None or str(supplier_id) == "":
 			supplier_name = ""
@@ -222,8 +233,8 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branch_map, div
 			"category": cached_name("category", row[3]),
 			"supplier": supplier_name,
 			"branch": branch_map.get(str(branch_code), str(branch_code)),
-			"barcode": row[11] if item_level else None,
-			"item_description": row[12] if item_level else None,
+			"barcode": row[15] if item_level else None,
+			"item_description": row[16] if item_level else None,
 			"division_no": row[0],
 			"department_no": row[1],
 			"section_no": row[2],
@@ -235,6 +246,12 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branch_map, div
 			"ly_amount_outright": ly_or,
 			"ty_amount_total": ty_con + ty_or,
 			"ly_amount_total": ly_con + ly_or,
+			"ty_sales_at_cost_concession": ty_con_cost,
+			"ty_sales_at_cost_outright": ty_or_cost,
+			"ly_sales_at_cost_concession": ly_con_cost,
+			"ly_sales_at_cost_outright": ly_or_cost,
+			"ty_sales_at_cost_total": ty_con_cost + ty_or_cost,
+			"ly_sales_at_cost_total": ly_con_cost + ly_or_cost,
 			"growth_concession": ((ty_con - ly_con)/ly_con*100) if ly_con != 0 else 0,
 			"growth_outright": ((ty_or - ly_or)/ly_or*100) if ly_or != 0 else 0,
 			"growth_total": ((ty_con + ty_or - ly_con - ly_or)/ (ly_con + ly_or)*100) if (ly_con + ly_or) != 0 else 0
