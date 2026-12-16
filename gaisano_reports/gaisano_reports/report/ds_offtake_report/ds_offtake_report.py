@@ -32,6 +32,10 @@ def get_columns(report_type, from_date, to_date):
 	columns = []
 	if report_type == "Total Only":
 		columns = [
+			{"label": "Division", "fieldname": "division", "fieldtype": "Data", "options": "Item Division", "width": 150},
+			{"label": "Department", "fieldname": "department", "fieldtype": "Data", "options": "Item Department", "width": 150},
+			{"label": "Section", "fieldname": "section", "fieldtype": "Data", "options": "Item Section", "width": 150},
+			{"label": "Category", "fieldname": "category", "fieldtype": "Data", "options": "Item Category", "width": 150},
 			{"label": "Item Name", "fieldname": "item_name", "fieldtype": "Data", "width": 250},
 			{"label": "Barcode", "fieldname": "barcode", "fieldtype": "Data", "width": 200},
 			{"label": "UOM", "fieldname": "uom", "fieldtype": "Data", "width": 60},
@@ -46,6 +50,10 @@ def get_columns(report_type, from_date, to_date):
 		m2 = str((from_date + datetime.timedelta(days=30)).date()) + " to " + str((from_date + datetime.timedelta(days=59)).date())
 		m3 = str((from_date + datetime.timedelta(days=60)).date()) + " to " + str((from_date + datetime.timedelta(days=90)).date())
 		columns = [
+			{"label": "Division", "fieldname": "division", "fieldtype": "Data", "options": "Item Division", "width": 150},
+			{"label": "Department", "fieldname": "department", "fieldtype": "Data", "options": "Item Department", "width": 150},
+			{"label": "Section", "fieldname": "section", "fieldtype": "Data", "options": "Item Section", "width": 150},
+			{"label": "Category", "fieldname": "category", "fieldtype": "Data", "options": "Item Category", "width": 150},
 			{"label": "Item Name", "fieldname": "item_name", "fieldtype": "Data", "width": 250},
 			{"label": "Barcode", "fieldname": "barcode", "fieldtype": "Data", "width": 200},
 			{"label": "UOM", "fieldname": "uom", "fieldtype": "Data", "width": 60},
@@ -60,6 +68,10 @@ def get_columns(report_type, from_date, to_date):
 		]
 	else: # Monthly Offtake
 		columns = [
+			{"label": "Division", "fieldname": "division", "fieldtype": "Data", "options": "Item Division", "width": 150},
+			{"label": "Department", "fieldname": "department", "fieldtype": "Data", "options": "Item Department", "width": 150},
+			{"label": "Section", "fieldname": "section", "fieldtype": "Data", "options": "Item Section", "width": 150},
+			{"label": "Category", "fieldname": "category", "fieldtype": "Data", "options": "Item Category", "width": 150},
 			{"label": "Item Name", "fieldname": "item_name", "fieldtype": "Data", "width": 250},
 			{"label": "Barcode", "fieldname": "barcode", "fieldtype": "Data", "width": 200},
 			{"label": "UOM", "fieldname": "uom", "fieldtype": "Data", "width": 60},
@@ -123,9 +135,11 @@ def get_data_total(from_date, to_date, branch, business_unit, supplier, division
 	# PACKING QUERY
 	pck_query = """LEFT OUTER JOIN (select mfg_code, max(content_qty) as content_qty from greports.product where status not in ('D','I') group by mfg_code) as pck on p.mfg_code = pck.mfg_code"""
 
-	query = """SELECT p.item_name, p.barcode, p.base_unit, pos.total_qty, ws.total_qty, pck.content_qty from greports.product p %s %s %s %s"""%(pos_query, ws_query, pck_query,where_clause)
+	query = """SELECT p.item_name, p.barcode, p.base_unit, pos.total_qty, ws.total_qty, pck.content_qty, p.division_id, p.department_id, p.section_id, p.category_id from greports.product p %s %s %s %s"""%(pos_query, ws_query, pck_query,where_clause)
 
 	rows = client.query(query).result_rows
+
+	names = get_hierarchy_names(rows)
 
 	for row in rows:
 		pos = row[3] if row[3] is not None else 0
@@ -133,6 +147,10 @@ def get_data_total(from_date, to_date, branch, business_unit, supplier, division
 		total_offtake = pos + ws
 		packing = float(row[5] if row[5] is not None else 1)
 		data.append({
+			"division": names["Item Division"].get(str(row[6]), row[6]),
+			"department": names["Item Department"].get(str(row[7]), row[7]),
+			"section": names["Item Section"].get(str(row[8]), row[8]),
+			"category": names["Item Category"].get(str(row[9]), row[9]),
 			"item_name": row[0],
 			"barcode": row[1],
 			"uom": row[2],
@@ -172,6 +190,10 @@ def get_data_3months(from_date, to_date, branch, business_unit, supplier, divisi
 
 	for row in total_data:
 		data.append({
+			"division": row["division"],
+			"department": row["department"],
+			"section": row["section"],
+			"category": row["category"],
 			"item_name": row["item_name"],
 			"barcode": row["barcode"],
 			"uom": row["uom"],
@@ -193,6 +215,25 @@ def get_branch(branch, business_unit):
 	else:
 		return frappe.db.get_value("Site",{"branch_mapping":branch,"site_type_code":"SEA","business_unit":"DEPTSTORE"},"ref_code")
 	
+def get_hierarchy_names(rows):
+	sources = {
+		"Item Division": 6,
+		"Item Department": 7,
+		"Item Section": 8,
+		"Item Category": 9
+	}
+	names = {}
+	for doctype, idx in sources.items():
+		ids = list({str(r[idx]) for r in rows if r[idx] is not None and r[idx] != ""})
+		names[doctype] = {}
+		if not ids:
+			continue
+		title_field = frappe.get_meta(doctype).title_field
+		fields = ["name", title_field] if title_field else ["name"]
+		for d in frappe.get_all(doctype, filters={"name": ["in", ids]}, fields=fields, limit_page_length=0):
+			names[doctype][d["name"]] = d.get(title_field) or d["name"] if title_field else d["name"]
+	return names
+
 def get_month_sales(mlist, barcode):
 	for m in mlist:
 		if m['barcode'] == barcode:
