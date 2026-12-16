@@ -71,10 +71,13 @@ def execute(filters=None):
 		{"fieldname": "growth_total", "label": "Growth Total", "fieldtype": "Percent", "precision": 2, "width": 120},
 		{"fieldname": "ly_sales_at_cost_concession", "label": "LY Concession Sales at Cost", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "ty_sales_at_cost_concession", "label": "TY Concession Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "growth_sales_at_cost_concession", "label": "Growth Concession Sales at Cost", "fieldtype": "Percent", "precision": 2, "width": 120},
 		{"fieldname": "ly_sales_at_cost_outright", "label": "LY Outright Sales at Cost", "fieldtype": "Currency", "width": 120},
 		{"fieldname": "ty_sales_at_cost_outright", "label": "TY Outright Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "growth_sales_at_cost_outright", "label": "Growth Outright Sales at Cost", "fieldtype": "Percent", "precision": 2, "width": 120},
 		{"fieldname": "ly_sales_at_cost_total", "label": "LY Total Sales at Cost", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "ty_sales_at_cost_total", "label": "TY Total Sales at Cost", "fieldtype": "Currency", "width": 120}
+		{"fieldname": "ty_sales_at_cost_total", "label": "TY Total Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "growth_sales_at_cost_total", "label": "Growth Total Sales at Cost", "fieldtype": "Percent", "precision": 2, "width": 120}
 	])
 
 	return columns, data
@@ -254,7 +257,10 @@ def get_query_data(ly_from_date, ly_to_date, from_date, to_date, branch_map, div
 			"ly_sales_at_cost_total": ly_con_cost + ly_or_cost,
 			"growth_concession": ((ty_con - ly_con)/ly_con*100) if ly_con != 0 else 0,
 			"growth_outright": ((ty_or - ly_or)/ly_or*100) if ly_or != 0 else 0,
-			"growth_total": ((ty_con + ty_or - ly_con - ly_or)/ (ly_con + ly_or)*100) if (ly_con + ly_or) != 0 else 0
+			"growth_total": ((ty_con + ty_or - ly_con - ly_or)/ (ly_con + ly_or)*100) if (ly_con + ly_or) != 0 else 0,
+			"growth_sales_at_cost_concession": ((ty_con_cost - ly_con_cost)/ly_con_cost*100) if ly_con_cost != 0 else 0,
+			"growth_sales_at_cost_outright": ((ty_or_cost - ly_or_cost)/ly_or_cost*100) if ly_or_cost != 0 else 0,
+			"growth_sales_at_cost_total": ((ty_con_cost + ty_or_cost - ly_con_cost - ly_or_cost)/ (ly_con_cost + ly_or_cost)*100) if (ly_con_cost + ly_or_cost) != 0 else 0
 		})
 	
 	data.sort(key=lambda x: (x["division"] or "", x["department"] or "", x["section"] or "", x["category"] or "", x["supplier"] or "", x["item_description"] or "", str(x["barcode"] or ""), x["branch"] or ""))
