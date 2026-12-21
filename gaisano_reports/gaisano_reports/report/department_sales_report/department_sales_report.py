@@ -60,23 +60,23 @@ def execute(filters=None):
 		])
 
 	columns.extend([
-		{"fieldname": "ly_amount_concession", "label": "LY Concession", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "ty_amount_concession", "label": "TY Concession", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_amount_concession", "label": "LY Concession", "fieldtype": "Float", "width": 120},
+		{"fieldname": "ty_amount_concession", "label": "TY Concession", "fieldtype": "Float", "width": 120},
 		{"fieldname": "growth_concession", "label": "Growth Concession", "fieldtype": "Percent", "precision": 2, "width": 120},
-		{"fieldname": "ly_amount_outright", "label": "LY Outright", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "ty_amount_outright", "label": "TY Outright", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_amount_outright", "label": "LY Outright", "fieldtype": "Float", "width": 120},
+		{"fieldname": "ty_amount_outright", "label": "TY Outright", "fieldtype": "Float", "width": 120},
 		{"fieldname": "growth_outright", "label": "Growth Outright", "fieldtype": "Percent", "precision": 2, "width": 120},
-		{"fieldname": "ly_amount_total", "label": "LY Total", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "ty_amount_total", "label": "TY Total", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_amount_total", "label": "LY Total", "fieldtype": "Float", "width": 120},
+		{"fieldname": "ty_amount_total", "label": "TY Total", "fieldtype": "Float", "width": 120},
 		{"fieldname": "growth_total", "label": "Growth Total", "fieldtype": "Percent", "precision": 2, "width": 120},
-		{"fieldname": "ly_sales_at_cost_concession", "label": "LY Concession Sales at Cost", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "ty_sales_at_cost_concession", "label": "TY Concession Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_sales_at_cost_concession", "label": "LY Concession Sales at Cost", "fieldtype": "Float", "width": 120},
+		{"fieldname": "ty_sales_at_cost_concession", "label": "TY Concession Sales at Cost", "fieldtype": "Float", "width": 120},
 		{"fieldname": "growth_sales_at_cost_concession", "label": "Growth Concession Sales at Cost", "fieldtype": "Percent", "precision": 2, "width": 120},
-		{"fieldname": "ly_sales_at_cost_outright", "label": "LY Outright Sales at Cost", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "ty_sales_at_cost_outright", "label": "TY Outright Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_sales_at_cost_outright", "label": "LY Outright Sales at Cost", "fieldtype": "Float", "width": 120},
+		{"fieldname": "ty_sales_at_cost_outright", "label": "TY Outright Sales at Cost", "fieldtype": "Float", "width": 120},
 		{"fieldname": "growth_sales_at_cost_outright", "label": "Growth Outright Sales at Cost", "fieldtype": "Percent", "precision": 2, "width": 120},
-		{"fieldname": "ly_sales_at_cost_total", "label": "LY Total Sales at Cost", "fieldtype": "Currency", "width": 120},
-		{"fieldname": "ty_sales_at_cost_total", "label": "TY Total Sales at Cost", "fieldtype": "Currency", "width": 120},
+		{"fieldname": "ly_sales_at_cost_total", "label": "LY Total Sales at Cost", "fieldtype": "Float", "width": 120},
+		{"fieldname": "ty_sales_at_cost_total", "label": "TY Total Sales at Cost", "fieldtype": "Float", "width": 120},
 		{"fieldname": "growth_sales_at_cost_total", "label": "Growth Total Sales at Cost", "fieldtype": "Percent", "precision": 2, "width": 120}
 	])
 
