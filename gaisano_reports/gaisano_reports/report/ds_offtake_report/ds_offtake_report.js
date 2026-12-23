@@ -43,9 +43,12 @@ frappe.query_reports["DS Offtake Report"] = {
 		},
 		{
 		"fieldname": "branch",
-		"fieldtype": "Link",
+		"fieldtype": "MultiSelectList",
 		"label": "Branch",
 		"options": "Branch",
+		"get_data": function (txt) {
+			return frappe.db.get_link_options("Branch", txt);
+		},
 		"reqd": 1
 		},
 		{

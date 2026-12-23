@@ -20,11 +20,20 @@ def execute(filters=None):
 
 	supplier = filters.get("supplier")
 
-	if report_type == "Past 90 Days":
-		data = get_data_3months(from_date, to_date, branch, business_unit, supplier, division, department, section, category)
-	else:
-		data = get_data_total(from_date, to_date, branch, business_unit, supplier, division, department, section, category)
+	if not branch:
+		frappe.throw("Please select Branch/es!")
+
+	get_data = get_data_3months if report_type == "Past 90 Days" else get_data_total
+	for branch_name in branch:
+		rows = get_data(from_date, to_date, branch_name, business_unit, supplier, division, department, section, category)
+		for row in rows:
+			row["branch"] = branch_name
+		data.extend(rows)
+
 	columns = get_columns(report_type, from_date, to_date)
+	if len(branch) > 1:
+		data.sort(key=lambda x: tuple(str(x[k] or "") for k in ("division", "department", "section", "category", "item_name", "barcode", "branch")))
+		columns.insert(4, {"label": "Branch", "fieldname": "branch", "fieldtype": "Data", "width": 150})
 
 	return columns, data
 
